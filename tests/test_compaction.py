@@ -4,6 +4,12 @@ import unittest
 
 from tests import winsim
 from tests.helpers import FakeClock, StoreTestCase
+
+# These two tests need a filesystem that refuses to delete open files: real Windows, or Linux with the
+# tests/winsim.py emulation (needs /proc). macOS has neither, so they are skipped there.
+needs_open_file_locking = unittest.skipUnless(
+    os.name == "nt" or os.path.isdir("/proc/self/fd"),
+    "needs Windows, or Linux (/proc) for the open-file emulation")
 from minikv import MiniKV, Options
 from minikv.record import encode_record
 from minikv.store import MANIFEST
@@ -138,6 +144,7 @@ class CompactionTests(StoreTestCase):
         self.assertEqual(db2.get("k7"), b"NEWER")
         self.assertIsNone(db2.get("k8"))
 
+    @needs_open_file_locking
     def test_open_snapshot_pins_old_files_on_windows_like_filesystems(self):
         """Windows cannot delete an open file. Compaction must still work, keep the manifest until
         the leftovers are gone, and recovery must never resurrect deleted keys."""
@@ -160,6 +167,7 @@ class CompactionTests(StoreTestCase):
             db2 = self.open(max_segment_bytes=1024)
             self.assertEqual(db2.scan(""), expected)
 
+    @needs_open_file_locking
     def test_crash_while_old_files_are_pinned_does_not_resurrect_deleted_keys(self):
         with winsim.windows_semantics():
             db = self.open(max_segment_bytes=1024)
